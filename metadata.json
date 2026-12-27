@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Search SGM - Santo Grial Musical",
+  "description": "Biblioteca de fuentes musicales SGM e informe de investigación sobre ediciones y masterizaciones de alta fidelidad (Michael Jackson - Thriller).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
