@@ -5,7 +5,8 @@
 **Responsable de la inspección y de la revisión:** Arena
 **Fecha del diagnóstico original:** 27 de diciembre de 2026
 **Fecha de esta revisión:** 27 de diciembre de 2026
-**Estado:** Fase 1 — Diagnóstico corregido. **No autorizado para implementar la unificación.**
+**Fecha del ajuste final:** 27 de diciembre de 2026
+**Estado:** Fase 1 — **Diagnóstico final corregido.** No autorizado para implementar la unificación.
 **Destino del informe:** auditoría independiente de ChatGPT sobre la versión publicada.
 
 **Alcance de esta revisión:** se corrige el informe anterior y se contrasta nuevamente con los tres documentos originales. No se fusionan documentos, no se crea el documento maestro, no se modifican los originales ni se introduce criterio metodológico nuevo.
@@ -253,7 +254,11 @@ Search_SGM → metodología + protocolo; Protocolo → metodología; Metodologí
 
 - **Eje 1 — Naturaleza epistemológica:** HECHO DOCUMENTADO · INFERENCIA · HIPÓTESIS · NO DETERMINADO · CONTRADICCIÓN DOCUMENTAL.
 - **Eje 2 — Tipo de fuente / autoría:** DECLARACIÓN DE FABRICANTE/SELLO/INGENIERO · DECLARACIÓN DEL PUBLICADOR O RESPONSABLE DEL RIP · DATO DE BASE DE DATOS · OPINIÓN DE COMUNIDAD.
-- **Eje 3 — Estado de verificación y flujo:** verificada · parcialmente respaldada · no verificada · contradictoria · ASUNTO PENDIENTE.
+- **Eje 3 — Estado:**
+  - **3a. Grado de verificación:** verificada · parcialmente respaldada · no verificada · contradictoria.
+  - **3b. Estado de trabajo:** ASUNTO PENDIENTE.
+
+> **Precisión (observación C2):** el **ASUNTO PENDIENTE** es un **estado de trabajo**, no un grado de verificación. Describe una cuestión que requiere información o comprobación posterior; nunca debe registrarse como «verificada / parcial / no verificada / contradictoria». Los tres ejes son ortogonales: la naturaleza epistemológica (1), la procedencia de la información (2) y el estado (3) no se sustituyen entre sí.
 
 **Justificación de la necesidad:** las tres taxonomías originales **mezclan dimensiones distintas** en una sola lista. Por ejemplo, «DATO DE BASE DE DATOS» no es equivalente a «Declaraciones del publicador» (son tipos de fuente distintos), y «NO DETERMINADO» no es equivalente a «ASUNTO PENDIENTE» (uno es un estado epistémico y otro un estado de flujo). Forzar una equivalencia plana eliminaría distinciones útiles. Separar los tres ejes conserva **todas** las etiquetas originales y las relaciones entre ellas, y es coherente con la propia nota del Protocolo §8 (las expresiones de verificación «no son nuevas categorías SGM ni puntuaciones»). No se introduce ningún criterio nuevo: solo se reorganiza lo ya existente.
 
@@ -269,6 +274,8 @@ Search_SGM → metodología + protocolo; Protocolo → metodología; Metodologí
 
 **Funciones diferenciadas:** la Metodología define la **evidencia y sus límites**; el Protocolo la convierte en **estructura operativa de recopilación** (y aclara que no sustituye a A/B/C); Search_SGM la aplica como **evaluación de candidatas**. Search_SGM **no redefine** la metodología: se limita a reordenar y renombrar. La referencia rectora sigue siendo la Metodología §2 y el Protocolo §4; el maestro debe adoptar su orden y nombre y añadir una tabla de equivalencia con la de Search_SGM.
 
+**Precisión (observación C3):** en B deben mantenerse separadas tres nociones que no son intercambiables: **integridad de la extracción** (lectura correcta del soporte: LOG, CUE, AccurateRip, CTDB), **integridad del archivo** (decodificación y conservación de los datos sin errores) y **autenticidad/procedencia** (vínculo del archivo con la edición y extracción declaradas). Un LOG correcto no demuestra la integridad del archivo ni su procedencia; un archivo íntegro no demuestra su origen. El documento maestro las separa expresamente (Parte 1, §§1.4 y 1.10; Parte 2, §2.5; Anexo B, sección G).
+
 ### D.6 Resolución de los puntos que se mantienen
 
 | # | Solución | Fundamento |
@@ -277,7 +284,7 @@ Search_SGM → metodología + protocolo; Protocolo → metodología; Metodologí
 | C5 | Mantener Search_SGM §11 (publicar un informe nuevo a petición) y aclarar que Protocolo §13 prohíbe modificar los rectores y los informes existentes. | Search_SGM es la instrucción de entrega; el protocolo protege los documentos, no el trabajo de Alice. |
 | C6 | Arranque único: comprobar datos de entrada (Search_SGM §13) + confirmar acceso y resumir A/B/C y estados (Protocolo §13). | Son complementarios. |
 | C8 | Incluir la excepción de identificación preliminar (Search_SGM §3.4) bajo la regla del protocolo de no afirmar haber leído el rector. | Preserva la capacidad de avance con autorización y marca el carácter preliminar. |
-| C9 | Unificar la tabla de evidencia: objeto exacto · indicador/dato · valor y unidad · método y versión · fuente · naturaleza de la afirmación · limitación. | Las tres columnas existentes se conservan como campos del esquema único. |
+| C9 | Unificar la tabla de evidencia: objeto exacto · indicador/dato · valor y unidad · método y versión · fuente · naturaleza de la afirmación · limitación. | **Corregido:** los **tres esquemas de tabla** originales (Search_SGM §9.F; Protocolo §9.C; Metodología §13.2) no tienen las mismas columnas; sus campos se conservan como partes del esquema único, no como «tres columnas» equivalentes. |
 | C10 | Normalizar: «Identificación de la obra y del encargo», nombres literales de las seis categorías y mención explícita de A/B/C. | Elimina confusiones terminológicas sin cambiar criterios. |
 
 ### D.7 Genealogía de versiones y versión canónica (resolución de C7)
@@ -303,6 +310,10 @@ Search_SGM → metodología + protocolo; Protocolo → metodología; Metodologí
 | Los estados de conservación siguen diferenciados de las categorías de evaluación | **Sí.** Sección K separa las seis categorías de los tres estados; el protocolo §7 ya lo establece. |
 | No se introducen requisitos nuevos | **Sí.** Todo se rastrea a los originales; la taxonomía de tres ejes es una reorganización, no un criterio nuevo. |
 | Las repeticiones solo se eliminan si son duplicaciones reales | **Sí.** D.8 y B.1. |
+
+**Precisión (observación C1):** la estructura A–P conserva expresamente la información funcional de los tres documentos: la **contextualización de resultados** (F e I), las **interpretaciones** (F, I y K), las **limitaciones** (J y L) y las **conclusiones permitidas** (P). La contextualización no queda subordinada a la mera presentación de datos.
+
+**Precisión (observación D2):** todas las referencias normativas de este informe y del documento maestro se verifican contra las secciones de los tres documentos originales (Metodología V1.3, Protocolo V1.1 y Search_SGM.md). No se cita ninguna norma que no exista en ellos; cuando un documento remite a otro, la cita respalda el punto exacto que se le atribuye.
 
 ---
 
@@ -338,6 +349,7 @@ Search_SGM → metodología + protocolo; Protocolo → metodología; Metodologí
 | Base de integración | V1.2.1, commit `213f684` |
 | Rutas exactas | `INVESTIGACION_SGM_ETAPA_1_METODOLOGIA_V1.3.md` · `PROTOCOLO OPERATIVO SGM V1.1.md` · `Search_SGM.md` |
 | Archivo corregido | `docs/investigacion_sgm/INFORME_DIAGNOSTICO_UNIFICACION_SGM.md` (mismo archivo, historial conservado) |
+| Documento maestro propuesto | `docs/investigacion_sgm/DOCUMENTO_MAESTRO_SGM.md` |
 
 **Cambios realizados respecto del diagnóstico anterior:**
 
@@ -349,6 +361,8 @@ Search_SGM → metodología + protocolo; Protocolo → metodología; Metodologí
 6. Se añade la **D.9** de verificación de la propuesta A–P.
 7. Se añade la **G** de trazabilidad y el registro de cambios.
 8. Se consignan la fecha del diagnóstico original y la fecha de revisión.
+9. **Ajuste final (27/12/2026):** precisión C2 (ASUNTO PENDIENTE como estado de trabajo, no grado de verificación), C3 (separación de integridad de extracción / integridad del archivo / autenticidad-procedencia), C9 (tres **esquemas de tabla**, no tres columnas), C1 (verificación explícita de contextualización, interpretaciones, limitaciones y conclusiones permitidas) y D2 (verificación de referencias normativas).
+10. Se añade el **documento maestro universal propuesto** (`DOCUMENTO_MAESTRO_SGM.md`), orientado a la utilidad práctica y a cualquier asistente.
 
 ---
 
