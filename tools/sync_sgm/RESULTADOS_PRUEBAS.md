@@ -6,7 +6,8 @@
   Sus 15 casos fueron ejecutados antes de esta corrección y terminaron con **15 correctos y 0 fallos**.
   Esos resultados son históricos: la suite actual adapta los casos 1–15 porque `--path` ahora es obligatorio y las URLs de las pruebas ya no se reescriben con `insteadOf`.
 - **Versión corregida 2.1:** suite actual, ejecutada en la rama `arena/aff25a33-search-sgm`.
-  Resultado final: **30 casos correctos y 0 casos fallidos**.
+  Resultado final: **35 casos correctos y 0 casos fallidos**.
+  La ejecución anterior de 30 casos corresponde al commit `7b88bf69419f081e5439e46125a50b85e7c08e77`; los casos 31–35 corresponden a esta corrección puntual de `--update`.
 - La aprobación técnica final de **Cris** sigue pendiente. Ninguna prueba autoriza el uso con repositorios reales.
 
 ## Ejecución de la versión corregida
@@ -16,7 +17,7 @@ bash tools/sync_sgm/tests/run_tests.sh
 ```
 
 ```text
-RESUMEN: 30 casos correctos; 0 casos fallidos.
+RESUMEN: 35 casos correctos; 0 casos fallidos.
 ```
 
 La suite crea repositorios Git y `bare` dentro de un directorio temporal. Las URLs SSH ficticias se resuelven mediante un wrapper local que ejecuta `git upload-pack` y `git receive-pack` sobre esos repositorios; no hay conexiones externas. No se usan repositorios reales, credenciales reales ni publicación externa. El secreto del caso 26 es ficticio y sirve para comprobar que no aparece en la salida o el registro.
@@ -57,6 +58,11 @@ La columna «Origen» distingue los casos conservados/adaptados de los nuevos.
 | 28 | **Nuevo** | `pushInsteadOf` global con `pushurl` explícito | **PASS**. Se detectó la reescritura antes de cualquier transporte y no se modificó el destino. |
 | 29 | **Nuevo** | `pushInsteadOf` local heredado por `include.path` | **PASS**. Se copió la regla heredada y se rechazó antes de cualquier transporte. |
 | 30 | **Nuevo** | `pushInsteadOf` por configuración de entorno | **PASS**. Se detectó la regla heredada antes de cualquier transporte. |
+| 31 | **Nuevo** | Archivo normal convertido en symlink | **PASS**. Se rechaza por los modos `100644` → `120000`; el commit y la entrada del destino permanecen intactos. |
+| 32 | **Nuevo** | Archivo normal conservado como archivo normal | **PASS**. La actualización de contenido se publica y el modo permanece `100644`. |
+| 33 | **Nuevo** | Symlink existente convertido en archivo normal | **PASS**. Se rechaza por los modos `120000` → `100644`; el commit y el contenido del destino permanecen intactos. |
+| 34 | **Nuevo** | Directorio convertido en archivo normal | **PASS**. Se detecta la entrada `040000` y se rechaza sin modificar el destino. |
+| 35 | **Nuevo** | Submódulo convertido en archivo normal | **PASS**. Se detecta el gitlink `160000` y se rechaza sin modificar el destino. |
 
 ## Pruebas de la versión anterior
 

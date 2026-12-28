@@ -555,6 +555,11 @@ if [ -n "$target_sha" ]; then
   if ! git --git-dir="$GIT_DIR" ls-tree -r --name-only -z "$target_sha" >"$TMP_ROOT/target-files"; then
     die "No se pudo comprobar el contenido del archivo de destino."
   fi
+  # Conservar también las entradas de directorios y los modos reales para la
+  # comparación posterior; -r no incluye los directorios por sí solo.
+  if ! git --git-dir="$GIT_DIR" ls-tree -r -t -z "$target_sha" >"$TMP_ROOT/target-entries"; then
+    die "No se pudieron leer las entradas del árbol de destino."
+  fi
   while IFS= read -r -d '' archivo; do
     [ "$archivo" = "SGM_ORIGEN.txt" ] && continue
     if ! ruta_cubierta "$archivo"; then
@@ -608,6 +613,9 @@ sha_valido "$tree_sha" || die "No se pudo crear el árbol del commit de archivo.
 if ! git --git-dir="$GIT_DIR" ls-tree -r --name-only -z "$tree_sha" >"$TMP_ROOT/archive-files"; then
   die "No se pudo comprobar el árbol final del archivo."
 fi
+if ! git --git-dir="$GIT_DIR" ls-tree -r -t -z "$tree_sha" >"$TMP_ROOT/new-entries"; then
+  die "No se pudieron leer las entradas del nuevo árbol."
+fi
 while IFS= read -r -d '' archivo; do
   [ "$archivo" = "SGM_ORIGEN.txt" ] && continue
   if ! ruta_cubierta "$archivo"; then
@@ -615,17 +623,49 @@ while IFS= read -r -d '' archivo; do
   fi
 done < "$TMP_ROOT/archive-files"
 
-# No permitir que una actualización elimine archivos o cambie un blob por un
-# árbol. El metadato SGM_ORIGEN.txt sí se actualiza deliberadamente.
+# Comparar las entradas reales de ambos árboles, no solo el tipo de objeto:
+# 100644/100755 son archivos normales, 120000 es un symlink, 160000 un
+# submódulo y 040000 un directorio. El metadato SGM_ORIGEN.txt se actualiza
+# deliberadamente y queda excluido de esta comparación.
 if [ -n "$target_sha" ]; then
-  while IFS= read -r -d '' archivo; do
-    [ "$archivo" = "SGM_ORIGEN.txt" ] && continue
-    tipo_anterior="$(git --git-dir="$GIT_DIR" cat-file -t "$target_sha:$archivo" 2>/dev/null || true)"
-    tipo_nuevo="$(git --git-dir="$GIT_DIR" cat-file -t "$tree_sha:$archivo" 2>/dev/null || true)"
-    if [ -z "$tipo_nuevo" ] || [ "$tipo_anterior" != "$tipo_nuevo" ]; then
-      die "La actualización eliminaría o cambiaría un archivo existente; se rechaza."
+  declare -A nuevo_modo=()
+  declare -A nuevo_tipo=()
+  while IFS= read -r -d '' entrada_nueva; do
+    meta_nueva="${entrada_nueva%%$'\t'*}"
+    ruta_nueva="${entrada_nueva#*$'\t'}"
+    modo_nueva="${meta_nueva%% *}"
+    resto_nueva="${meta_nueva#* }"
+    tipo_nueva="${resto_nueva%% *}"
+    nuevo_modo["$ruta_nueva"]="$modo_nueva"
+    nuevo_tipo["$ruta_nueva"]="$tipo_nueva"
+  done < "$TMP_ROOT/new-entries"
+
+  while IFS= read -r -d '' entrada_anterior; do
+    meta_anterior="${entrada_anterior%%$'\t'*}"
+    ruta_anterior="${entrada_anterior#*$'\t'}"
+    [ "$ruta_anterior" = "SGM_ORIGEN.txt" ] && continue
+    modo_anterior="${meta_anterior%% *}"
+    resto_anterior="${meta_anterior#* }"
+    tipo_anterior="${resto_anterior%% *}"
+    if [ -z "${nuevo_modo[$ruta_anterior]+existe}" ]; then
+      die "La actualización eliminaría una entrada existente; se rechaza."
     fi
-  done < "$TMP_ROOT/target-files"
+
+    # Los bits de ejecución no cambian la categoría de archivo normal; se
+    # conservan como tales para no alterar ese comportamiento existente.
+    modo_anterior_comparable="$modo_anterior"
+    modo_nuevo_comparable="${nuevo_modo[$ruta_anterior]}"
+    case "$modo_anterior_comparable" in
+      100644|100755) modo_anterior_comparable="100644" ;;
+    esac
+    case "$modo_nuevo_comparable" in
+      100644|100755) modo_nuevo_comparable="100644" ;;
+    esac
+    if [ "$modo_anterior_comparable" != "$modo_nuevo_comparable" ] ||
+       [ "$tipo_anterior" != "${nuevo_tipo[$ruta_anterior]}" ]; then
+      die "La actualización cambiaría el tipo de una entrada existente; se rechaza."
+    fi
+  done < "$TMP_ROOT/target-entries"
 fi
 
 commit_msg="Archivo SGM: $REPO ($SOURCE_BRANCH $source_sha)"

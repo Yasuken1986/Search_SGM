@@ -671,5 +671,146 @@ check_no_transport
 check_no_push
 finish_case
 
+# 31. Un archivo normal convertido en symlink se rechaza sin tocar el destino.
+begin_case "actualización normal a symlink rechazada y destino intacto"
+new_fixture
+run_sync --yes --path README.md
+check_rc_ok
+old_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+old_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- README.md 2>/dev/null || true)"
+: > "$CASE_DIR/transport.log"
+git -C "$SRC" rm -q README.md
+ln -s docs/guia.txt "$SRC/README.md"
+git -C "$SRC" add -A
+git -C "$SRC" commit -qm 'convertir archivo normal en symlink'
+git -C "$SRC" push -q "$ORIGIN_BARE" main
+run_sync --yes --update --path README.md
+check_rc_fail
+check_contains 'tipo'
+check_no_success
+check_no_push
+after_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+after_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- README.md 2>/dev/null || true)"
+[ "$after_target" = "$old_target" ] || fail_case "el rechazo modificó el commit del destino"
+[ "$after_entry" = "$old_entry" ] || fail_case "el rechazo modificó la entrada o el contenido del destino"
+finish_case
+
+# 32. Un archivo normal conservado como archivo normal se acepta.
+begin_case "archivo normal conservado como archivo normal"
+new_fixture
+run_sync --yes --path README.md
+check_rc_ok
+old_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+printf 'contenido normal actualizado\n' > "$SRC/README.md"
+git -C "$SRC" add README.md
+git -C "$SRC" commit -qm 'actualizar contenido de archivo normal'
+git -C "$SRC" push -q "$ORIGIN_BARE" main
+run_sync --yes --update --path README.md
+check_rc_ok
+check_contains '[OK] Publicación verificada'
+new_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+[ -n "$new_target" ] && [ "$new_target" != "$old_target" ] \
+  || fail_case "la actualización de un archivo normal no creó un commit hijo"
+mode="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- README.md 2>/dev/null | awk 'NR == 1 {print $1}')"
+[ "$mode" = '100644' ] || fail_case "el archivo normal cambió de modo: $mode"
+content="$(git --git-dir="$GITLAB_BARE" show refs/heads/main:README.md 2>/dev/null || true)"
+[ "$content" = 'contenido normal actualizado' ] \
+  || fail_case "no se conservó el contenido actualizado del archivo normal"
+finish_case
+
+# 33. Un symlink existente convertido en archivo normal se rechaza y el destino queda intacto.
+begin_case "actualización symlink a archivo normal rechazada y destino intacto"
+new_fixture
+ln -s keep.txt "$SRC/enlace"
+git -C "$SRC" add enlace
+git -C "$SRC" commit -qm 'añadir symlink sintético'
+git -C "$SRC" push -q "$ORIGIN_BARE" main
+run_sync --yes --path enlace
+check_rc_ok
+initial_mode="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- enlace 2>/dev/null | awk 'NR == 1 {print $1}')"
+[ "$initial_mode" = '120000' ] || fail_case "el fixture inicial no conservó el symlink: $initial_mode"
+old_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+old_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- enlace 2>/dev/null || true)"
+: > "$CASE_DIR/transport.log"
+git -C "$SRC" rm -q enlace
+printf 'ahora es un archivo normal\n' > "$SRC/enlace"
+git -C "$SRC" add enlace
+git -C "$SRC" commit -qm 'convertir symlink en archivo normal'
+git -C "$SRC" push -q "$ORIGIN_BARE" main
+run_sync --yes --update --path enlace
+check_rc_fail
+check_contains 'tipo'
+check_no_success
+check_no_push
+after_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+after_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- enlace 2>/dev/null || true)"
+[ "$after_target" = "$old_target" ] || fail_case "el rechazo modificó el commit del destino"
+[ "$after_entry" = "$old_entry" ] || fail_case "el rechazo modificó la entrada o el contenido del destino"
+finish_case
+
+# 34. Un directorio existente convertido en archivo normal se rechaza.
+begin_case "actualización de directorio a archivo rechazada"
+new_fixture
+run_sync --yes --path docs
+check_rc_ok
+initial_mode="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- docs 2>/dev/null | awk 'NR == 1 {print $1}')"
+[ "$initial_mode" = '040000' ] || fail_case "el fixture inicial no conservó el directorio: $initial_mode"
+old_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+old_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- docs/guia.txt 2>/dev/null || true)"
+: > "$CASE_DIR/transport.log"
+git -C "$SRC" rm -q -r docs
+printf 'archivo en lugar de directorio\n' > "$SRC/docs"
+git -C "$SRC" add docs
+git -C "$SRC" commit -qm 'convertir directorio en archivo'
+git -C "$SRC" push -q "$ORIGIN_BARE" main
+run_sync --yes --update --path docs
+check_rc_fail
+check_contains 'tipo'
+check_no_success
+check_no_push
+after_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+after_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- docs/guia.txt 2>/dev/null || true)"
+[ "$after_target" = "$old_target" ] || fail_case "el rechazo modificó el commit del destino"
+[ "$after_entry" = "$old_entry" ] || fail_case "el rechazo modificó el contenido del destino"
+finish_case
+
+# 35. Un submódulo existente convertido en archivo normal se rechaza.
+begin_case "actualización de submódulo a archivo rechazada"
+new_fixture
+printf 'archivo normal en vendor\n' > "$SRC/vendor"
+git -C "$SRC" add vendor
+git -C "$SRC" commit -qm 'añadir archivo vendor sintético'
+git -C "$SRC" push -q "$ORIGIN_BARE" main
+run_sync --yes --path vendor
+check_rc_ok
+# Sustituir solo el fixture temporal de destino por un árbol con un gitlink.
+snapshot="$CASE_DIR/submodule-snapshot"
+index="$CASE_DIR/submodule-index"
+mkdir -p "$snapshot"
+source_sha="$(ref_sha "$ORIGIN_BARE" refs/heads/main)"
+git --git-dir="$GITLAB_BARE" show refs/heads/main:SGM_ORIGEN.txt > "$snapshot/SGM_ORIGEN.txt"
+GIT_INDEX_FILE="$index" git --git-dir="$GITLAB_BARE" read-tree --empty
+GIT_INDEX_FILE="$index" git --git-dir="$GITLAB_BARE" --work-tree="$snapshot" add SGM_ORIGEN.txt
+GIT_INDEX_FILE="$index" git --git-dir="$GITLAB_BARE" update-index --add --cacheinfo 160000 "$source_sha" vendor
+target_tree="$(GIT_INDEX_FILE="$index" git --git-dir="$GITLAB_BARE" write-tree)"
+git --git-dir="$GITLAB_BARE" config user.name 'Prueba SGM'
+git --git-dir="$GITLAB_BARE" config user.email 'prueba@example.invalid'
+old_target="$(printf 'Archivo SGM: fixture con submódulo\n' | git --git-dir="$GITLAB_BARE" commit-tree "$target_tree")"
+git --git-dir="$GITLAB_BARE" update-ref refs/heads/main "$old_target"
+old_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- vendor 2>/dev/null || true)"
+initial_mode="$(printf '%s\n' "$old_entry" | awk 'NR == 1 {print $1}')"
+[ "$initial_mode" = '160000' ] || fail_case "el fixture inicial no contiene el gitlink: $initial_mode"
+: > "$CASE_DIR/transport.log"
+run_sync --yes --update --path vendor
+check_rc_fail
+check_contains 'tipo'
+check_no_success
+check_no_push
+after_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
+after_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- vendor 2>/dev/null || true)"
+[ "$after_target" = "$old_target" ] || fail_case "el rechazo modificó el commit del destino"
+[ "$after_entry" = "$old_entry" ] || fail_case "el rechazo modificó el submódulo del destino"
+finish_case
+
 printf '\nRESUMEN: %s casos correctos; %s casos fallidos.\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
