@@ -6,8 +6,8 @@
   Sus 15 casos fueron ejecutados antes de esta corrección y terminaron con **15 correctos y 0 fallos**.
   Esos resultados son históricos: la suite actual adapta los casos 1–15 porque `--path` ahora es obligatorio y las URLs de las pruebas ya no se reescriben con `insteadOf`.
 - **Versión corregida 2.1:** suite actual, ejecutada en la rama `arena/aff25a33-search-sgm`.
-  Resultado final: **35 casos correctos y 0 casos fallidos**.
-  La ejecución anterior de 30 casos corresponde al commit `7b88bf69419f081e5439e46125a50b85e7c08e77`; los casos 31–35 corresponden a esta corrección puntual de `--update`.
+  Resultado final: **41 casos correctos y 0 casos fallidos**.
+  Las ejecuciones anteriores de 30 casos (`7b88bf69419f081e5439e46125a50b85e7c08e77`) y 35 casos (`664c243b49287e326ad7c545102762989c17e7ca`) son históricas; los casos 36–41 corresponden a esta corrección de cierre.
 - La aprobación técnica final de **Cris** sigue pendiente. Ninguna prueba autoriza el uso con repositorios reales.
 
 ## Ejecución de la versión corregida
@@ -17,10 +17,16 @@ bash tools/sync_sgm/tests/run_tests.sh
 ```
 
 ```text
-RESUMEN: 35 casos correctos; 0 casos fallidos.
+RESUMEN: 41 casos correctos; 0 casos fallidos.
 ```
 
 La suite crea repositorios Git y `bare` dentro de un directorio temporal. Las URLs SSH ficticias se resuelven mediante un wrapper local que ejecuta `git upload-pack` y `git receive-pack` sobre esos repositorios; no hay conexiones externas. No se usan repositorios reales, credenciales reales ni publicación externa. El secreto del caso 26 es ficticio y sirve para comprobar que no aparece en la salida o el registro.
+
+## Causa y corrección del cierre
+
+La reproducción con un PTY mostró que `rm -r` solicitaba confirmación para los archivos de solo lectura creados por Git (modo `444`) y quedaba esperando una respuesta. La limpieza usa ahora stdin no interactivo (`</dev/null`), sin `rm -rf`, para evitar ese prompt. Los errores de `rm` permanecen visibles y se añade una advertencia `WARN` al registro; el código de salida original se conserva.
+
+Los casos 36–40 ejecutan el script completo bajo un PTY con `script` y `timeout` como red de seguridad. Estas herramientas son sólo dependencias de las pruebas; el script no las requiere.
 
 ## Casos de la versión corregida
 
@@ -38,7 +44,7 @@ La columna «Origen» distingue los casos conservados/adaptados de los nuevos.
 | 8 | Conservado/adaptado | Rama de origen inexistente | **PASS**. No se publicó nada. |
 | 9 | Conservado/adaptado | Cambios locales sin confirmar | **PASS**. El worktree sucio bloqueó la operación. |
 | 10 | Conservado/adaptado | Fallo de publicación | **PASS**. El hook sintético hizo fallar el push; no hubo mensaje de éxito ni rama creada. |
-| 11 | Conservado/adaptado | Interrupción durante el proceso | **PASS**. La señal simulada produjo error y ningún falso éxito. |
+| 11 | Conservado/adaptado | Interrupción durante el proceso | **PASS**. TERM devolvió exactamente `143`; no hubo mensaje de éxito ni rama creada. |
 | 12 | Conservado/adaptado | Conservación ante operación rechazada | **PASS**. El commit y el contenido del destino permanecieron idénticos. |
 | 13 | Conservado/adaptado | Actualización válida con fast-forward | **PASS**. El nuevo commit fue hijo del anterior y conservó la referencia actualizada. |
 | 14 | Conservado/adaptado | Divergencia del origen | **PASS**. Se detectó y el destino conservó su SHA. |
@@ -63,6 +69,12 @@ La columna «Origen» distingue los casos conservados/adaptados de los nuevos.
 | 33 | **Nuevo** | Symlink existente convertido en archivo normal | **PASS**. Se rechaza por los modos `120000` → `100644`; el commit y el contenido del destino permanecen intactos. |
 | 34 | **Nuevo** | Directorio convertido en archivo normal | **PASS**. Se detecta la entrada `040000` y se rechaza sin modificar el destino. |
 | 35 | **Nuevo** | Submódulo convertido en archivo normal | **PASS**. Se detecta el gitlink `160000` y se rechaza sin modificar el destino. |
+| 36 | **Nuevo** | Éxito y cierre bajo PTY | **PASS**. Devolvió `0`, verificó la publicación, conservó el `PWD` del invocador y dejó `TMPDIR` vacío. |
+| 37 | **Nuevo** | Error antes de publicar bajo PTY | **PASS**. Devolvió `1`, no creó el destino y dejó la limpieza temporal vacía. |
+| 38 | **Nuevo** | Cancelación bajo PTY | **PASS**. Devolvió `1`, conservó el mensaje de cancelación y no dejó procesos ni archivos temporales. |
+| 39 | **Nuevo** | INT bajo PTY | **PASS**. Devolvió exactamente `130` y completó la limpieza temporal. |
+| 40 | **Nuevo** | TERM bajo PTY | **PASS**. Devolvió exactamente `143` y completó la limpieza temporal. |
+| 41 | **Nuevo** | Error visible de limpieza | **PASS**. El error sintético de `rm` aparece en salida y registro; el código original y la publicación no cambiaron. |
 
 ## Pruebas de la versión anterior
 
@@ -75,3 +87,4 @@ Esos casos de prueba usaban `insteadOf` para redirigir URLs HTTPS ficticias a re
 - No se probaron autenticación real de GitLab, permisos de servidor, red real ni Termux en un dispositivo físico.
 - La interrupción se simuló en el límite del push; no representa todas las interrupciones posibles de red.
 - Las pruebas demuestran el comportamiento local de validación, preparación, push y verificación; no autorizan el uso real.
+- Los casos PTY requieren `script` y `timeout` en el entorno de pruebas; no se probaron en un Termux físico.

@@ -101,8 +101,12 @@ limpiar() {
   local rc=$?
   trap - EXIT INT TERM
   # TMP_ROOT siempre lo crea mktemp; nunca se borra el repositorio de trabajo.
+  # Git crea objetos de solo lectura: redirigir stdin evita que rm pida
+  # confirmación en Termux y deje el proceso esperando una respuesta.
   if [ -n "${TMP_ROOT:-}" ] && [ -d "$TMP_ROOT" ]; then
-    rm -r -- "$TMP_ROOT" 2>/dev/null || printf 'WARN: no se pudo limpiar %s\n' "$TMP_ROOT" >&2
+    if ! rm -r -- "$TMP_ROOT" </dev/null; then
+      log WARN "No se pudo limpiar el directorio temporal $TMP_ROOT; revise los permisos." || true
+    fi
   fi
   if [ "$rc" -ne 0 ]; then
     log FAIL "Proceso terminado con código $rc; revisa el registro." || true

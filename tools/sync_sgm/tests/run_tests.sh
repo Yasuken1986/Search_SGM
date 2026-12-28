@@ -8,6 +8,7 @@ set -o pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 SCRIPT="$ROOT_DIR/tools/sync_sgm/sync_sgm.sh"
 REAL_GIT="$(command -v git)"
+REAL_RM="$(command -v rm)"
 SUITE_TMP="$(mktemp -d)"
 ORIGINAL_PATH="$PATH"
 PASS=0
@@ -115,7 +116,7 @@ new_fixture() {
   export GIT_TERMINAL_PROMPT=0
   PATH="$ORIGINAL_PATH"
   export PATH
-  unset SGM_TEST_INTERRUPT_PUSH SYNC_CONFIG_ENV SYNC_CONFIG_PUSH_ENV SYNC_STDIN_SET SYNC_STDIN 2>/dev/null || true
+  unset SGM_TEST_INTERRUPT_PUSH SYNC_CONFIG_ENV SYNC_CONFIG_PUSH_ENV SYNC_STDIN_SET SYNC_STDIN SYNC_PTY TMPDIR 2>/dev/null || true
 
   git init -q "$SRC"
   git -C "$SRC" branch -M main
@@ -191,24 +192,73 @@ run_sync() {
       "GIT_CONFIG_VALUE_0=$GITLAB_URL"
     )
   fi
-  if env \
-      SGM_WORK_DIR="$CASE_DIR/work" \
-      SGM_LOG_FILE="$CASE_DIR/sync.log" \
-      SGM_ALLOWED_REPOS="$ALLOW" \
-      GIT_CONFIG_GLOBAL="$GITCONFIG" \
-      GIT_CONFIG_NOSYSTEM=1 \
-      GIT_TERMINAL_PROMPT=0 \
-      GIT_SSH_COMMAND="$CASE_DIR/ssh-wrapper" \
-      SGM_TEST_TRANSPORT_LOG="$CASE_DIR/transport.log" \
-      SGM_TEST_ORIGIN_BARE="$ORIGIN_BARE" \
-      SGM_TEST_GITLAB_BARE="$GITLAB_BARE" \
-      SGM_TEST_REAL_GIT="$REAL_GIT" \
-      "${extra_env[@]}" \
-      bash "$SCRIPT" --repo "$TEST_REPO" "$@" <"$stdin_file" >"$CASE_DIR/output.log" 2>&1; then
+  local -a command=(env
+    SGM_WORK_DIR="$CASE_DIR/work"
+    SGM_LOG_FILE="$CASE_DIR/sync.log"
+    SGM_ALLOWED_REPOS="$ALLOW"
+    GIT_CONFIG_GLOBAL="$GITCONFIG"
+    GIT_CONFIG_NOSYSTEM=1
+    GIT_TERMINAL_PROMPT=0
+    GIT_SSH_COMMAND="$CASE_DIR/ssh-wrapper"
+    SGM_TEST_TRANSPORT_LOG="$CASE_DIR/transport.log"
+    SGM_TEST_ORIGIN_BARE="$ORIGIN_BARE"
+    SGM_TEST_GITLAB_BARE="$GITLAB_BARE"
+    SGM_TEST_REAL_GIT="$REAL_GIT"
+    "${extra_env[@]}"
+    bash "$SCRIPT" --repo "$TEST_REPO" "$@")
+
+  if [ "${SYNC_PTY:-0}" -eq 1 ]; then
+    # script crea un PTY y el escritor mantiene abierta la entrada, como en
+    # Termux. timeout es sólo una red de seguridad para detectar regresiones.
+    local fifo="$CASE_DIR/pty-input" command_line writer
+    rm -f "$fifo"
+    mkfifo "$fifo"
+    ( cat "$stdin_file"; sleep 30 ) >"$fifo" & writer=$!
+    printf -v command_line '%q ' "${command[@]}"
+    if timeout -k 1 15 script -qec "$command_line" /dev/null <"$fifo" >"$CASE_DIR/output.log" 2>&1; then
+      RC=0
+    else
+      RC=$?
+    fi
+    kill "$writer" 2>/dev/null || true
+    wait "$writer" 2>/dev/null || true
+    rm -f "$fifo"
+  elif "${command[@]}" <"$stdin_file" >"$CASE_DIR/output.log" 2>&1; then
     RC=0
   else
     RC=$?
   fi
+}
+
+new_tmp_dir() {
+  mkdir -p "$CASE_DIR/tmp"
+  export TMPDIR="$CASE_DIR/tmp"
+}
+
+finish_tmp_dir() {
+  unset TMPDIR
+}
+
+check_tmp_empty() {
+  if [ ! -d "$CASE_DIR/tmp" ] || [ -n "$(find "$CASE_DIR/tmp" -mindepth 1 -print -quit 2>/dev/null)" ]; then
+    fail_case "quedan archivos en el directorio temporal de la prueba"
+  fi
+}
+
+make_interrupt_wrapper() {
+  local signal="$1"
+  mkdir -p "$CASE_DIR/bin"
+  cat > "$CASE_DIR/bin/git" <<EOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [ "\$arg" = push ] && [ "\${SGM_TEST_INTERRUPT_PUSH:-0}" = "1" ]; then
+    kill -$signal "\$PPID"
+    exit 143
+  fi
+done
+exec "$REAL_GIT" "\$@"
+EOF
+  chmod +x "$CASE_DIR/bin/git"
 }
 
 # 1. URL autorizada sin redirecciones: publicación correcta y selección explícita.
@@ -340,18 +390,7 @@ finish_case
 # 11. Interrupción en el límite del push, mediante un wrapper temporal de git.
 begin_case "interrupción durante el proceso"
 new_fixture
-mkdir -p "$CASE_DIR/bin"
-cat > "$CASE_DIR/bin/git" <<EOF
-#!/usr/bin/env bash
-for arg in "\$@"; do
-  if [ "\$arg" = "push" ] && [ "\${SGM_TEST_INTERRUPT_PUSH:-0}" = "1" ]; then
-    kill -TERM "\$PPID"
-    exit 143
-  fi
-done
-exec "$REAL_GIT" "\$@"
-EOF
-chmod +x "$CASE_DIR/bin/git"
+make_interrupt_wrapper TERM
 PATH="$CASE_DIR/bin:$ORIGINAL_PATH"
 export PATH
 export SGM_TEST_INTERRUPT_PUSH=1
@@ -360,6 +399,7 @@ unset SGM_TEST_INTERRUPT_PUSH
 PATH="$ORIGINAL_PATH"
 export PATH
 check_rc_fail
+[ "$RC" -eq 143 ] || fail_case "TERM debe devolver 143; se recibió $RC"
 check_contains 'Interrupción'
 check_no_success
 check_no_target
@@ -810,6 +850,105 @@ after_target="$(ref_sha "$GITLAB_BARE" refs/heads/main)"
 after_entry="$(git --git-dir="$GITLAB_BARE" ls-tree refs/heads/main -- vendor 2>/dev/null || true)"
 [ "$after_target" = "$old_target" ] || fail_case "el rechazo modificó el commit del destino"
 [ "$after_entry" = "$old_entry" ] || fail_case "el rechazo modificó el submódulo del destino"
+finish_case
+
+# 36. La salida exitosa termina bajo un PTY, limpia TMP_ROOT y conserva el PWD.
+begin_case "éxito, cierre y limpieza con terminal pseudo-interactiva"
+new_fixture
+new_tmp_dir
+before_pwd=$PWD
+SYNC_PTY=1
+run_sync --yes --path README.md
+unset SYNC_PTY
+finish_tmp_dir
+check_rc_ok
+check_contains '[OK] Publicación verificada'
+[ "$PWD" = "$before_pwd" ] || fail_case "el shell invocador cambió de directorio"
+check_tmp_empty
+[ -n "$(ref_sha "$GITLAB_BARE" refs/heads/main)" ] || fail_case "no se verificó la publicación"
+finish_case
+
+# 37. Un error antes de publicar conserva el código 1 y también cierra el PTY.
+begin_case "error antes de publicar con terminal pseudo-interactiva"
+new_fixture
+new_tmp_dir
+SYNC_PTY=1
+run_sync --yes --path docs/no-existe
+unset SYNC_PTY
+finish_tmp_dir
+check_rc_fail
+[ "$RC" -eq 1 ] || fail_case "el error previo debe devolver 1; se recibió $RC"
+check_tmp_empty
+check_no_target
+check_no_push
+finish_case
+
+# 38. La cancelación interactiva conserva su código y no deja procesos colgados.
+begin_case "cancelación con terminal pseudo-interactiva"
+new_fixture
+new_tmp_dir
+SYNC_STDIN_SET=1
+SYNC_STDIN=$'n\n'
+SYNC_PTY=1
+run_sync --path docs
+unset SYNC_STDIN_SET SYNC_STDIN SYNC_PTY
+finish_tmp_dir
+check_rc_fail
+[ "$RC" -eq 1 ] || fail_case "la cancelación debe devolver 1; se recibió $RC"
+check_contains 'Publicación cancelada'
+check_tmp_empty
+check_no_target
+check_no_push
+finish_case
+
+# 39–40. INT y TERM conservan 130/143 y limpian el contexto bajo un PTY.
+for signal in INT TERM; do
+  begin_case "interrupción $signal con terminal pseudo-interactiva"
+  new_fixture
+  new_tmp_dir
+  make_interrupt_wrapper "$signal"
+  PATH="$CASE_DIR/bin:$ORIGINAL_PATH"
+  export PATH
+  export SGM_TEST_INTERRUPT_PUSH=1
+  SYNC_PTY=1
+  run_sync --yes --path docs
+  unset SGM_TEST_INTERRUPT_PUSH SYNC_PTY
+  PATH="$ORIGINAL_PATH"
+  export PATH
+  finish_tmp_dir
+  if [ "$signal" = INT ]; then expected_rc=130; else expected_rc=143; fi
+  check_rc_fail
+  [ "$RC" -eq "$expected_rc" ] || fail_case "$signal debe devolver $expected_rc; se recibió $RC"
+  check_contains 'Interrupción'
+  check_tmp_empty
+  check_no_target
+  check_no_success
+  finish_case
+done
+
+# 41. Un error sintético de rm se muestra y registra sin cambiar el código original.
+begin_case "error de limpieza visible y código original"
+new_fixture
+mkdir -p "$CASE_DIR/bin"
+cat > "$CASE_DIR/bin/rm" <<EOF
+#!/usr/bin/env bash
+printf 'fallo sintético de limpieza\\n' >&2
+"$REAL_RM" "\$@"
+exit 1
+EOF
+chmod +x "$CASE_DIR/bin/rm"
+PATH="$CASE_DIR/bin:$ORIGINAL_PATH"
+export PATH
+run_sync --yes --path README.md
+PATH="$ORIGINAL_PATH"
+export PATH
+check_rc_ok
+check_contains 'fallo sintético de limpieza'
+check_contains 'No se pudo limpiar'
+if ! grep -Fq 'No se pudo limpiar' "$CASE_DIR/sync.log"; then
+  fail_case "el error de limpieza no quedó registrado"
+fi
+[ -n "$(ref_sha "$GITLAB_BARE" refs/heads/main)" ] || fail_case "el fallo de limpieza alteró la publicación"
 finish_case
 
 printf '\nRESUMEN: %s casos correctos; %s casos fallidos.\n' "$PASS" "$FAIL"
