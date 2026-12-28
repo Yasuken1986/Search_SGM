@@ -4,7 +4,7 @@
 
 - Se auditó estáticamente el adjunto `bash sync_sgm.sh` (2561 bytes), que contiene un script generador y el código de la v1.
 - No se ejecutó la v1 ni se conectó a GitHub o GitLab reales.
-- La versión corregida es **2.0**, en [`sync_sgm.sh`](sync_sgm.sh).
+- La versión corregida inicial fue **2.0**; la versión actual es **2.1**, en [`sync_sgm.sh`](sync_sgm.sh).
 - La aprobación de **Cris** sigue pendiente; esta auditoría no autoriza su uso con repositorios reales.
 
 ## Decisión arquitectónica aplicada
@@ -18,7 +18,7 @@ La v2 implementa únicamente **GitHub → GitLab**, como archivador controlado d
 | 1 | La opción bidireccional no realiza operación | El caso `3)` solo imprime «Script preparado para expansiones futuras» | Se eliminó el menú bidireccional. Solo existe el flujo unidireccional GitHub → GitLab. |
 | 2 | No valida el repositorio de trabajo | Solo comprueba `[ -d "$REPO" ]`; no comprueba que sea Git ni que sea la raíz | Se validan nombre, directorio, repositorio Git, raíz real y árbol de trabajo limpio antes de operar. |
 | 3 | No comprueba ramas remotas | Usa `checkout`/`pull` con `main` o `master` sin verificar la rama remota | Se consultan `refs/heads/<rama>` con `ls-remote`, se obtiene el commit y se comprueba que no cambie durante la lectura. |
-| 4 | Oculta errores y puede informar éxitos falsos | `git push ... 2>/dev/null || echo ...` y después `[OK] Sincronización ... completada` | Los errores de Git se muestran y registran. El mensaje de éxito solo aparece si `push` terminó con código 0 y `ls-remote` confirma el mismo SHA. |
+| 4 | Oculta errores y puede informar éxitos falsos | `git push ... 2>/dev/null || echo ...` y después `[OK] Sincronización ... completada` | Los errores de Git se detectan y se registran como fallos. La versión 2.1 omite la salida bruta para proteger credenciales. El mensaje de éxito solo aparece si `push` terminó con código 0 y `ls-remote` confirma el mismo SHA. |
 | 5 | No detecta divergencias | No compara el origen local/remoto ni el archivo de destino existente | Se rechaza una rama local distinta de GitHub, se valida la procedencia del archivo existente y se comprueba que el commit anterior sea ancestro del origen actual. |
 | 6 | No valida direcciones ni nombres de remotos | No hay lista de repos, validación de hosts ni comprobación de URLs | Cada autorización exige `nombre|URL_GitHub|URL_GitLab`; se validan nombres de remotos, hosts exactos, esquemas y URLs exactas. |
 | 7 | No gestiona adecuadamente ramas y etiquetas | Cambia ramas localmente y empuja la rama existente sin control de referencias o etiquetas | Solo se archiva una rama explícita, con `fetch --no-tags` y un refspec de una rama. No se copian etiquetas ni historial del origen. |
@@ -45,4 +45,11 @@ La v2 implementa únicamente **GitHub → GitLab**, como archivador controlado d
 
 ## Verificación
 
-La suite sintética [`tests/run_tests.sh`](tests/run_tests.sh) ejecutó **15 casos con 0 fallos**. El detalle está en [`RESULTADOS_PRUEBAS.md`](RESULTADOS_PRUEBAS.md). Las pruebas no usan repositorios externos, credenciales ni publicaciones reales.
+La suite sintética de la versión 2.0 ejecutó **15 casos con 0 fallos** en el commit `505e3a81eff36cbef698405c91d97e7caa0d03c1`. El detalle y la distinción entre versiones están en [`RESULTADOS_PRUEBAS.md`](RESULTADOS_PRUEBAS.md). Las pruebas no usan repositorios externos, credenciales ni publicaciones reales.
+
+## Nota de resolución de los hallazgos de Cris (versión 2.1)
+
+- **Seguridad de URLs:** se comprueban las URLs efectivas de lectura y push con `git ls-remote --get-url` y `git remote get-url --push`, tanto en el repositorio local como en el temporal. Si `insteadOf` o `pushInsteadOf` las desvía de la URL exacta autorizada, se detiene la operación antes de publicar. La validación del push se realiza en el contexto temporal antes de cualquier consulta remota (`ls-remote`) y se revalida antes del push y de la verificación. La configuración local de autenticación se conserva; las reglas `url.*` locales, incluidas las heredadas por `include.path`, se copian al contexto temporal para validar el push real, sin copiar `pushurl`. El push y el `dry-run` usan ese remoto temporal, de modo que la comprobación y la publicación resuelven la misma URL. La salida bruta de Git no se registra.
+- **Selección explícita:** `--path` es obligatorio, puede repetirse y se valida contra el commit remoto. No se usa `.` ni se archiva el repositorio completo por omisión. Se rechazan rutas inválidas, inexistentes, solapadas o fuera de la raíz. El árbol final se comprueba para que solo contenga las rutas seleccionadas y `SGM_ORIGEN.txt`.
+- **Actualización segura:** se conserva el repositorio temporal `bare`, el commit de origen remoto y el push sin forzar. `--update` rechaza selecciones que no cubran archivos existentes, borrados o cambios de tipo de archivo.
+- **Pruebas:** los casos 1–15 de la suite actual conservan o adaptan los escenarios de la versión 2.0; los casos 16–30 son nuevos y cubren las dos correcciones, incluida la protección de credenciales en registros y la conservación ante borrado. La suite corregida terminó con **30 casos correctos y 0 fallos**. La aprobación de Cris sigue pendiente.

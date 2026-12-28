@@ -1,4 +1,4 @@
-# `sync_sgm.sh` 2.0 — funcionamiento y uso en Termux
+# `sync_sgm.sh` 2.1 — funcionamiento y uso en Termux
 
 > **Estado: pendiente de aprobación de Cris.** No ejecutar contra repositorios reales hasta esa aprobación. Las pruebas sintéticas no conceden autorización de uso.
 
@@ -6,18 +6,18 @@
 
 Archiva de forma controlada un proyecto terminado desde **GitHub** (desarrollo principal) hacia **GitLab** (archivo). No hay sincronización bidireccional, publicación en GitHub ni fusión automática de ramas.
 
-El archivo se genera desde el commit concreto de la rama de GitHub. El repositorio local se usa solo para validaciones y lecturas; la preparación y el commit se hacen en un repositorio temporal `bare`.
+El archivo se genera desde el commit concreto de la rama de GitHub. El repositorio local se usa para validaciones y lecturas; la preparación y el commit se hacen en un repositorio temporal `bare`.
 
 ## 2. Dependencias
 
 Termux debe proporcionar:
 
 - Bash 4 o superior.
-- Git con soporte de `git archive`, pathspec de exclusión y `commit-tree`.
+- Git con `git archive`, pathspec, `commit-tree` y `git ls-remote --get-url`.
 - `tar` y utilidades básicas de coreutils (`mktemp`, `date`, `dirname`, `cat`, `wc`).
 - `awk` para leer la referencia de origen.
 
-No se necesita Python, Node ni un servicio adicional. En un Termux real, comprobar los comandos con `command -v bash git tar awk` antes de usar el script.
+No se necesita Python, Node ni un servicio adicional. En Termux, comprobar los comandos con `command -v bash git tar awk` antes de usar el script.
 
 ## 3. Configuración obligatoria
 
@@ -26,7 +26,7 @@ El directorio de trabajo debe contener una carpeta por repositorio autorizado. L
 ```bash
 export SGM_WORK_DIR="/storage/emulated/0/Download/GitHub Store/lab_sgm"
 
-# Ejemplo de configuración para un repositorio autorizado; no executes la sincronización.
+# Ejemplo de configuración; no executes la sincronización.
 git -C "$SGM_WORK_DIR/mi_proyecto" remote add origin \
   https://github.com/owner/mi_proyecto.git
 git -C "$SGM_WORK_DIR/mi_proyecto" remote add gitlab \
@@ -41,7 +41,13 @@ Formato de cada entrada:
 nombre_local|URL_exacta_de_GitHub|URL_exacta_de_GitLab
 ```
 
-Varias entradas se separan con espacios o saltos de línea. Las URL configuradas en los remotos deben coincidir **exactamente** con la autorización. No se aceptan URLs con credenciales, consultas o fragmentos. Se admiten HTTPS, SSH y el formato `git@host:ruta`; para GitLab autoalojado, configurable `SGM_GITLAB_HOST` con el host y, si corresponde, el puerto.
+Varias entradas se separan con espacios o saltos de línea. Las URLs de los remotos deben coincidir **exactamente** con la autorización. No se aceptan URLs con credenciales en el componente de autoridad, consultas o fragmentos. Se admiten HTTPS, SSH y el formato `git@host:ruta`; para GitLab autoalojado, configure `SGM_GITLAB_HOST` con el host y, si corresponde, el puerto.
+
+### URLs efectivas y autenticación
+
+Antes de operar, el script comprueba con Git las URLs efectivas de lectura y push. La validación del push se hace antes de cualquier consulta remota (`ls-remote`). Si una regla global, local, heredada por `include.path` o de entorno `insteadOf` o `pushInsteadOf` las cambia, se detiene antes de consultar o publicar. No basta con que la URL declarada parezca correcta.
+
+Se conserva la configuración local de credenciales, HTTP y SSH necesaria para autenticación. Las reglas `url.*` locales, incluidas las heredadas por `include.path`, se copian al repositorio temporal para que la validación y el push compartan el mismo contexto; no se copian `pushurl`. El push y el `dry-run` usan el remoto temporal sin `pushurl`, de modo que la comprobación y la publicación aplican la misma resolución de Git. Si una regla desvía una URL autorizada, la operación se detiene. No escriba tokens, contraseñas, claves privadas ni cabeceras de autenticación en el script, la autorización o el registro. El script omite la salida bruta de Git de los registros para proteger credenciales.
 
 Otras variables opcionales:
 
@@ -56,44 +62,43 @@ SGM_LOG_FILE (defecto: $SGM_WORK_DIR/sync_sgm.log)
 SGM_GIT_USER y SGM_GIT_EMAIL (autor del commit de archivo)
 ```
 
-No escribas tokens, contraseñas ni claves privadas en el script, la autorización o el registro.
+## 4. Selección obligatoria de rutas
 
-## 4. Revisión sin publicar
+**Debe indicar al menos un `--path`.** Sin esa opción, incluso con `--dry-run`, el script rechaza la operación. No archiva el repositorio completo por omisión.
 
-Desde la raíz del repositorio:
-
-```bash
-bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --dry-run
-```
-
-El `dry-run`:
-
-- valida autorización, remotos, ramas, estado local y destino;
-- prepara el commit temporal;
-- ejecuta solamente `git push --dry-run` para comprobar su viabilidad;
-- no actualiza referencias ni publica información.
-
-Puede contactar el remoto y usar la autenticación ya configurada; no es una operación offline.
-
-Para limitar el archivo a rutas concretas, repetir `--path`:
+Las rutas son relativas a la raíz del commit remoto de origen. Puede repetir `--path` para varias rutas:
 
 ```bash
 bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto \
   --path docs --path README.md --dry-run
 ```
 
-Sin `--path`, se archiva el árbol del commit con las exclusiones aplicadas. Los archivos no confirmados o no rastreados no se copian porque el árbol procede del commit, no del worktree. Un archivo ignorado pero ya rastreado puede archivarse si no coincide con una exclusión.
+Reglas de selección:
 
-## 5. Publicación controlada
+- Cada ruta debe existir en el commit remoto seleccionado.
+- No se admiten rutas absolutas, componentes `..` o `.`, separadores ambiguos, metacaracteres de pathspec ni rutas que escapen de la raíz.
+- Las rutas duplicadas o solapadas, como `docs` y `docs/guia.txt`, se rechazan.
+- Solo se archivan los contenidos de las rutas indicadas y el metadato obligatorio `SGM_ORIGEN.txt`.
+- **No hay exclusiones automáticas generales.** Si selecciona un directorio, su contenido se incluye dentro de esa selección. Revise especialmente dependencias, archivos temporales y posibles archivos sensibles antes de publicar.
+
+## 5. Revisión sin publicar
 
 ```bash
-bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto
+bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --path docs --dry-run
 ```
 
-El script muestra repositorio, URL de destino, rama y commit, y espera confirmación `s`. Cualquier otra respuesta cancela la operación. `--yes` evita la pregunta solo cuando se usa conscientemente en automatización:
+El `dry-run` valida autorización, URLs efectivas, remotos, ramas, estado local, rutas y destino; prepara el commit temporal y ejecuta solamente `git push --dry-run`. No actualiza referencias ni publica información. Puede contactar el remoto y usar la autenticación ya configurada; no es una operación offline.
+
+## 6. Publicación controlada
 
 ```bash
-bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --yes
+bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --path docs
+```
+
+El script muestra repositorio, remoto de destino autorizado, rama y commit, y espera confirmación `s`. Cualquier otra respuesta cancela la operación. `--yes` evita la pregunta solo cuando se usa conscientemente en automatización:
+
+```bash
+bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --path docs --yes
 ```
 
 No usar `--yes` como sustituto de la revisión del `dry-run`.
@@ -105,16 +110,18 @@ Sin `--update`, el script se niega a sobrescribirla. `--update` solo es válido 
 - el HEAD debe ser un commit con mensaje `Archivo SGM:`;
 - debe existir `SGM_ORIGEN.txt` con la misma URL, rama y destino;
 - el commit de origen anterior debe ser ancestro del commit actual, o ser el mismo;
+- la selección actual debe cubrir todos los archivos existentes del archivo de destino;
+- no se permite eliminar archivos existentes ni cambiar su tipo;
 - el nuevo commit debe ser hijo del archivo anterior y el push debe ser fast-forward.
 
 ```bash
-bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --update --dry-run
-bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --update
+bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --path docs --update --dry-run
+bash tools/sync_sgm/sync_sgm.sh --repo mi_proyecto --path docs --update
 ```
 
-Si el destino contiene cambios manuales o no es un archivo SGM reconocible, hay que revisarlo manualmente; el script no realiza fusiones ni fuerza el push.
+Si el destino contiene cambios manuales, no es un archivo SGM reconocible o la selección cambia de forma insegura, hay que revisarlo manualmente; el script no realiza fusiones ni fuerza el push.
 
-## 6. Referencia y contenido del archivo
+## 7. Referencia y contenido del archivo
 
 Cada commit contiene `SGM_ORIGEN.txt` con:
 
@@ -129,11 +136,11 @@ destino_rama
 gitlab_project
 ```
 
-El commit inicial es raíz: no enlaza con los commits de GitHub. Las etiquetas no se copian. Las exclusiones se aplican siempre a `.git`, `.svn`, `node_modules`, entornos Python, `build`, `dist`, `coverage`, `out`, cachés de herramientas, `.env`, `.env.*`, `*.tmp`, `*.log` y `*.swp` (incluidos subdirectorios para los patrones temporales).
+El commit inicial es raíz: no enlaza con los commits de GitHub. Las etiquetas no se copian. El árbol final se comprueba para impedir que queden archivos ajenos a la selección.
 
-## 7. Registro, errores e interrupciones
+## 8. Registro, errores e interrupciones
 
-El registro predeterminado es `$SGM_WORK_DIR/sync_sgm.log`. Contiene validaciones, commits, salida detallada de Git y errores.
+El registro predeterminado es `$SGM_WORK_DIR/sync_sgm.log`. Contiene validaciones, commits y errores de la operación. La salida bruta de Git se omite para evitar exponer credenciales.
 
 - Código `0`: éxito verificado o `dry-run` completado.
 - Código `1`: validación, preparación, push o verificación fallida.
@@ -142,9 +149,9 @@ El registro predeterminado es `$SGM_WORK_DIR/sync_sgm.log`. Contiene validacione
 
 Después de un error de red o una interrupción durante el push, el estado puede ser ambiguo. El script no declara éxito y pide comprobar GitLab antes de reintentar. No afirma que el destino quedó intacto sin consultarlo.
 
-## 8. Enlaces
+## 9. Enlaces
 
-- [Auditoría de la v1](AUDITORIA_V1.md)
+- [Auditoría de la v1 y resolución de hallazgos](AUDITORIA_V1.md)
 - [Resultados de pruebas sintéticas](RESULTADOS_PRUEBAS.md)
 - [Limitaciones y riesgos pendientes](LIMITACIONES_Y_RIESGOS.md)
 - [Suite reproducible](tests/run_tests.sh)

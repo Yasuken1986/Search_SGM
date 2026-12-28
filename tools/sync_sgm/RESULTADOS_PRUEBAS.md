@@ -1,51 +1,71 @@
 # Resultados de las pruebas sintéticas
 
-## Ejecución
+## Identificación de las versiones
 
-Comando reproducible:
+- **Versión anterior 2.0:** commit `505e3a81eff36cbef698405c91d97e7caa0d03c1`.
+  Sus 15 casos fueron ejecutados antes de esta corrección y terminaron con **15 correctos y 0 fallos**.
+  Esos resultados son históricos: la suite actual adapta los casos 1–15 porque `--path` ahora es obligatorio y las URLs de las pruebas ya no se reescriben con `insteadOf`.
+- **Versión corregida 2.1:** suite actual, ejecutada en la rama `arena/aff25a33-search-sgm`.
+  Resultado final: **30 casos correctos y 0 casos fallidos**.
+- La aprobación técnica final de **Cris** sigue pendiente. Ninguna prueba autoriza el uso con repositorios reales.
+
+## Ejecución de la versión corregida
 
 ```bash
 bash tools/sync_sgm/tests/run_tests.sh
 ```
 
-Resultado observado:
-
 ```text
-RESUMEN: 15 casos correctos; 0 casos fallidos.
+RESUMEN: 30 casos correctos; 0 casos fallidos.
 ```
 
-La suite crea repositorios Git y `bare` dentro de un directorio temporal. Las URL ficticias de GitHub/GitLab se reescriben mediante una configuración temporal de Git a esos repositorios locales. No se utilizaron redes externas, repositorios reales, credenciales reales ni publicación externa. El wrapper de interrupción y el hook de fallo son artefactos sintéticos de la suite.
+La suite crea repositorios Git y `bare` dentro de un directorio temporal. Las URLs SSH ficticias se resuelven mediante un wrapper local que ejecuta `git upload-pack` y `git receive-pack` sobre esos repositorios; no hay conexiones externas. No se usan repositorios reales, credenciales reales ni publicación externa. El secreto del caso 26 es ficticio y sirve para comprobar que no aparece en la salida o el registro.
 
-## Casos y resultados
+## Casos de la versión corregida
 
-| Caso | Resultado observado |
-|---|---|
-| 1. Publicación correcta | **PASS**. Se creó la rama de destino y se verificó el SHA remoto. `SGM_ORIGEN.txt` conservó el commit de origen; se excluyeron `.env`, `temporal.log` y `node_modules`; no se copiaron etiquetas. |
-| 2. Selección con `--path` | **PASS**. Se incluyeron solo `docs` y `README.md`, además de la referencia obligatoria. |
-| 3. `dry-run` | **PASS**. Terminó con código 0 y no creó ni modificó la rama de destino. |
-| 4. Repositorio no autorizado | **PASS**. Fue rechazado antes de publicar. |
-| 5. Remoto incorrecto por URL | **PASS**. Una URL de GitLab distinta de la autorizada fue rechazada. |
-| 6. Remoto incorrecto por host | **PASS**. Un host no permitido fue rechazado. |
-| 7. Remoto de destino ausente | **PASS**. Fue detectado y la operación terminó en error. |
-| 8. Rama de origen inexistente | **PASS**. `ls-remote` no encontró la rama y no se publicó nada. |
-| 9. Cambios locales sin confirmar | **PASS**. El estado sucio del worktree bloqueó la operación. |
-| 10. Fallo de publicación | **PASS**. Un hook sintético `pre-receive` hizo fallar el push; el script devolvió error, no imprimió éxito y no creó la rama de destino. El detalle quedó en el registro. |
-| 11. Interrupción durante el proceso | **PASS**. Una señal `TERM` simulada en el límite del push produjo código de error, advertencia de interrupción y ningún mensaje de éxito. |
-| 12. Conservación ante rechazo | **PASS**. Al intentar archivar sobre una rama existente sin `--update`, el commit y el contenido del destino permanecieron idénticos. |
-| 13. Actualización válida | **PASS**. El nuevo archivo fue un commit hijo del anterior, con push fast-forward y referencia de origen actualizada. |
-| 14. Divergencia del origen | **PASS**. Un commit anterior que no era ancestro del origen actual fue detectado; el destino conservó su SHA. |
-| 15. Cancelación interactiva | **PASS**. Responder `n` canceló la publicación, devolvió error y no creó la rama de destino. |
+La columna «Origen» distingue los casos conservados/adaptados de los nuevos.
 
-## Cobertura y límites de esta ejecución
+| # | Origen | Caso | Resultado observado |
+|---|---|---|---|
+| 1 | Conservado/adaptado | URL autorizada sin redirecciones y publicación correcta | **PASS**. Se verificó el SHA remoto, la referencia de origen y la ausencia de archivos no seleccionados y etiquetas. |
+| 2 | Conservado/adaptado | Varias rutas válidas y archivos no seleccionados | **PASS**. Solo se archivaron `docs` y `README.md`. |
+| 3 | Conservado/adaptado | `dry-run` | **PASS**. No creó ni modificó la rama de destino. |
+| 4 | Conservado/adaptado | Repositorio no autorizado | **PASS**. Fue rechazado antes de publicar. |
+| 5 | Conservado/adaptado | Remoto incorrecto por URL | **PASS**. La URL distinta de la autorizada fue rechazada. |
+| 6 | Conservado/adaptado | Remoto incorrecto por host | **PASS**. El host no permitido fue rechazado. |
+| 7 | Conservado/adaptado | Remoto de destino ausente | **PASS**. La operación terminó en error. |
+| 8 | Conservado/adaptado | Rama de origen inexistente | **PASS**. No se publicó nada. |
+| 9 | Conservado/adaptado | Cambios locales sin confirmar | **PASS**. El worktree sucio bloqueó la operación. |
+| 10 | Conservado/adaptado | Fallo de publicación | **PASS**. El hook sintético hizo fallar el push; no hubo mensaje de éxito ni rama creada. |
+| 11 | Conservado/adaptado | Interrupción durante el proceso | **PASS**. La señal simulada produjo error y ningún falso éxito. |
+| 12 | Conservado/adaptado | Conservación ante operación rechazada | **PASS**. El commit y el contenido del destino permanecieron idénticos. |
+| 13 | Conservado/adaptado | Actualización válida con fast-forward | **PASS**. El nuevo commit fue hijo del anterior y conservó la referencia actualizada. |
+| 14 | Conservado/adaptado | Divergencia del origen | **PASS**. Se detectó y el destino conservó su SHA. |
+| 15 | Conservado/adaptado | Cancelación interactiva | **PASS**. Responder `n` canceló sin crear la rama. |
+| 16 | **Nuevo** | Ausencia de `--path` | **PASS**. Se rechazó incluso con `--dry-run`, antes de contactar el transporte. |
+| 17 | **Nuevo** | Una ruta válida | **PASS**. Publicó solamente el contenido de `docs` y `SGM_ORIGEN.txt`. |
+| 18 | **Nuevo** | Ruta inexistente en el commit remoto | **PASS**. Fue rechazada antes del push. |
+| 19 | **Nuevo** | Ruta fuera de la raíz | **PASS**. `../README.md` y el componente final `docs/.` fueron rechazados antes de cualquier transporte. |
+| 20 | **Nuevo** | Rutas ambiguas o solapadas | **PASS**. `docs` y `docs/guia.txt` fueron rechazadas antes del transporte. |
+| 21 | **Nuevo** | `insteadOf` global redirige el destino | **PASS**. Se detectó la URL efectiva distinta y no se contactó el transporte. |
+| 22 | **Nuevo** | `insteadOf` local redirige el destino | **PASS**. Se detectó y no se publicó. |
+| 23 | **Nuevo** | `insteadOf` heredado por variables de entorno | **PASS**. La configuración heredada fue detectada. |
+| 24 | **Nuevo** | `pushInsteadOf` local con `pushurl` explícito | **PASS**. Se rechazó antes de cualquier transporte. |
+| 25 | **Nuevo** | Destino efectivo incorrecto en el origen | **PASS**. La reescritura del origen impidió continuar. |
+| 26 | **Nuevo** | Credenciales ficticias en una URL reescrita | **PASS**. El secreto ficticio no apareció en la salida ni en `sync_sgm.log`. |
+| 27 | **Nuevo** | Actualización que eliminaría archivos | **PASS**. Se rechazó y el commit del destino no cambió. |
+| 28 | **Nuevo** | `pushInsteadOf` global con `pushurl` explícito | **PASS**. Se detectó la reescritura antes de cualquier transporte y no se modificó el destino. |
+| 29 | **Nuevo** | `pushInsteadOf` local heredado por `include.path` | **PASS**. Se copió la regla heredada y se rechazó antes de cualquier transporte. |
+| 30 | **Nuevo** | `pushInsteadOf` por configuración de entorno | **PASS**. Se detectó la regla heredada antes de cualquier transporte. |
 
-- Se comprobó el comportamiento local de validación, preparación, push y verificación.
-- No se probaron autenticación real de GitLab, permisos de servidor, red real ni un dispositivo Android/Termux físico.
-- La interrupción se simuló en el límite del push; no simula todas las posibles interrupciones de red.
-- Una prueba sintética no autoriza el uso con repositorios reales. La aprobación de **Cris** sigue pendiente.
+## Pruebas de la versión anterior
 
-## Artefactos
+Los 15 casos de la versión 2.0 cubrieron: publicación correcta, selección con `--path`, `dry-run`, repositorio no autorizado, remoto incorrecto por URL y host, remoto ausente, rama inexistente, cambios locales, fallo de push, interrupción, conservación ante rechazo, actualización fast-forward, divergencia y cancelación interactiva. Todos fueron **PASS** en el commit `505e3a8`.
 
-- Script: [`sync_sgm.sh`](sync_sgm.sh)
-- Suite: [`tests/run_tests.sh`](tests/run_tests.sh)
-- Uso: [`USUARIO_TERMUX.md`](USUARIO_TERMUX.md)
-- Riesgos: [`LIMITACIONES_Y_RIESGOS.md`](LIMITACIONES_Y_RIESGOS.md)
+Esos casos de prueba usaban `insteadOf` para redirigir URLs HTTPS ficticias a repositorios locales. Esa técnica ya no es válida para las pruebas de seguridad de la versión 2.1: los casos nuevos comprueban precisamente su rechazo, y las operaciones positivas usan URLs SSH sin reescrituras.
+
+## Límites de la ejecución
+
+- No se probaron autenticación real de GitLab, permisos de servidor, red real ni Termux en un dispositivo físico.
+- La interrupción se simuló en el límite del push; no representa todas las interrupciones posibles de red.
+- Las pruebas demuestran el comportamiento local de validación, preparación, push y verificación; no autorizan el uso real.
